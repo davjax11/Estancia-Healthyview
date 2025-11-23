@@ -7,11 +7,6 @@
 
 <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
     <h1 class="h2">Panel de Control</h1>
-    <div class="btn-toolbar mb-2 mb-md-0">
-        <div class="btn-group me-2">
-            <button type="button" class="btn btn-sm btn-outline-secondary">Exportar Datos</button>
-        </div>
-    </div>
 </div>
 
 <div class="row">
@@ -104,11 +99,66 @@
         <div class="card border-0 shadow-sm h-100">
             <div class="card-body text-center d-flex flex-column justify-content-center">
                 <h5 class="card-title text-muted">Seguridad de Datos</h5>
-                <p class="card-text">Realiza una copia de seguridad de la base de datos actual.</p>
+                <p class="card-text mb-1">Realiza una copia de seguridad de la base de datos actual.</p>
+                
+                <p class="small text-success mb-3">
+                    <i class="bi bi-clock-history"></i> Último: <strong><?php echo $ultimoRespaldo; ?></strong>
+                </p>
                 <a href="index.php?action=manageBackups" class="btn btn-dark">
                     <i class="bi bi-database-down me-2"></i> Ir a Respaldos
                 </a>
             </div>
+        </div>
+    </div>
+</div>
+
+<h4 class="mt-4 mb-3 text-secondary">Actividad Reciente del Sistema</h4>
+<div class="card border-0 shadow-sm mb-4">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Fecha y Hora</th>
+                        <th>Usuario</th>
+                        <th>Rol</th>
+                        <th>IP</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php if (empty($listaSesiones)): ?>
+                        <tr>
+                            <td colspan="5" class="text-center py-3 text-muted">No hay registros de sesión recientes.</td>
+                        </tr>
+                    <?php else: ?>
+                        <?php foreach ($listaSesiones as $sesion): ?>
+                            <tr>
+                                <td class="ps-4 small"><?php echo date("d/m/Y h:i A", strtotime($sesion['fechaInicio'])); ?></td>
+                                <td class="fw-bold"><?php echo htmlspecialchars($sesion['nombreUsuario']); ?></td>
+                                <td>
+                                    <?php 
+                                        // Colores según el rol
+                                        $badge = 'bg-secondary';
+                                        if ($sesion['tipoUsuario'] == 'Administrador') $badge = 'bg-dark';
+                                        if ($sesion['tipoUsuario'] == 'Medico') $badge = 'bg-success';
+                                        if ($sesion['tipoUsuario'] == 'Paciente') $badge = 'bg-primary';
+                                    ?>
+                                    <span class="badge <?php echo $badge; ?>"><?php echo htmlspecialchars($sesion['tipoUsuario']); ?></span>
+                                </td>
+                                <td class="small text-muted"><?php echo htmlspecialchars($sesion['ipAcceso']); ?></td>
+                                <td>
+                                    <?php if ($sesion['estado'] == 'Activa'): ?>
+                                        <span class="badge bg-success rounded-pill">En línea</span>
+                                    <?php else: ?>
+                                        <span class="badge bg-light text-dark border">Cerrada</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>

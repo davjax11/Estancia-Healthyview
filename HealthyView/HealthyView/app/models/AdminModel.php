@@ -302,11 +302,12 @@ class AdminModel {
      * Obtiene la lista de archivos de respaldo disponibles en la carpeta /backups/
      */
     public function getBackupFiles() {
-        $backupDir = 'backups/'; // Ruta relativa desde index.php
-        $files = [];
+        $rutaBase = dirname(__DIR__); 
+        $backupDir = $rutaBase . '/backups/';
         
+        $files = [];
         if (is_dir($backupDir)) {
-            $rawFiles = scandir($backupDir, SCANDIR_SORT_DESCENDING); // Más recientes primero
+            $rawFiles = scandir($backupDir, SCANDIR_SORT_DESCENDING);
             foreach ($rawFiles as $file) {
                 if (pathinfo($file, PATHINFO_EXTENSION) == 'sql') {
                     $files[] = $file;
@@ -314,11 +315,11 @@ class AdminModel {
             }
         }
         return $files;
-        
     }
 
     /**
      * Genera un respaldo completo de la base de datos.
+     * Incluye corrección de rutas absolutas y manejo de llaves foráneas.
      */
     public function generarRespaldo() {
         $link = $this->connection;
@@ -330,28 +331,31 @@ class AdminModel {
             $tables[] = $row[0];
         }
         
-        $return = "";
+        // 2. Desactivar revisión de llaves foráneas al inicio del script SQL
+        // Esto es vital para evitar errores al restaurar tablas relacionadas
+        $return = "SET FOREIGN_KEY_CHECKS=0;\n\n";
         
-        // 2. Recorrer tablas
+        // 3. Recorrer tablas y generar el SQL
         foreach($tables as $table) {
             $result = $link->query('SELECT * FROM '.$table);
             $num_fields = mysqli_num_fields($result);
             
-            // Drop table si existe
+            // Eliminar tabla si existe
             $return .= "DROP TABLE IF EXISTS `".$table."`;";
             
-            // Create table query
+            // Obtener la estructura (CREATE TABLE)
             $row2 = mysqli_fetch_row($link->query('SHOW CREATE TABLE '.$table));
             $return .= "\n\n".$row2[1].";\n\n";
             
-            // Insertar datos
+            // Insertar los datos
             for ($i = 0; $i < $num_fields; $i++) {
                 while($row = mysqli_fetch_row($result)) {
                     $return .= 'INSERT INTO '.$table.' VALUES(';
                     for($j=0; $j<$num_fields; $j++) {
                         $row[$j] = addslashes($row[$j]);
-                        // Eliminar saltos de línea problemáticos
+                        // Escapar saltos de línea
                         $row[$j] = preg_replace("/\n/","\\n",$row[$j]);
+                        
                         if (isset($row[$j])) { 
                             $return .= '"'.$row[$j].'"' ; 
                         } else { 
@@ -365,11 +369,26 @@ class AdminModel {
             $return .= "\n\n\n";
         }
         
-        // 3. Guardar archivo
-        // Fecha y hora para evitar sobrescribir backups del mismo día
+        // 4. Reactivar revisión de llaves foráneas al final
+        $return .= "SET FOREIGN_KEY_CHECKS=1;";
+        
+        // 5. Guardar el archivo
         $fecha = date("Y-m-d_H-i-s"); 
         $fileName = 'db-backup-'.$fecha.'.sql';
-        $handle = fopen('backups/'.$fileName, 'w+');
+        
+        // --- USO DE RUTA ABSOLUTA PARA EVITAR ERRORES ---
+        // __DIR__ es ".../app/models"
+        // dirname(__DIR__) sube un nivel a ".../app"
+        $rutaBase = dirname(__DIR__); 
+        $rutaCarpeta = $rutaBase . '/backups/'; 
+
+        // Crear carpeta si no existe
+        if (!is_dir($rutaCarpeta)) { 
+            mkdir($rutaCarpeta, 0777, true); 
+        }
+
+        // Guardar archivo
+        $handle = fopen($rutaCarpeta . $fileName, 'w+');
         
         if ($handle) {
             fwrite($handle, $return);
@@ -379,28 +398,28 @@ class AdminModel {
             return false;
         }
     }
-
-    /**
+/**
      * Restaura la base de datos desde un archivo SQL específico.
      */
     public function restaurarRespaldo($fileName) {
-        $filePath = 'backups/' . $fileName;
+        $rutaBase = dirname(__DIR__); 
+        $filePath = $rutaBase . '/backups/' . $fileName;
         
         if (!file_exists($filePath)) {
             return false;
         }
         
-        // Leer todo el contenido del archivo
+        // Leer todo el contenido del archivo SQL
         $sql = file_get_contents($filePath);
         
-        // Ejecutar multi_query es necesario para scripts largos
+        // Ejecutar multi_query es necesario para scripts largos con múltiples sentencias
         if ($this->connection->multi_query($sql)) {
-            // Limpiar los resultados para evitar errores de "commands out of sync"
             do {
                 if ($result = $this->connection->store_result()) {
                     $result->free();
                 }
             } while ($this->connection->next_result());
+            
             return true;
         } else {
             return false;
@@ -743,6 +762,54 @@ class AdminModel {
                 WHERE estado = 1
                 GROUP BY categoria
                 ORDER BY total DESC";
+        return $this->connection->query($sql)->fetch_all(MYSQLI_ASSOC);
+    }
+
+    // --- FUNCIÓN AUXILIAR PARA DASHBOARD (CORREGIDA) ---
+    public function getFechaUltimoRespaldo() {
+        $archivos = $this->getBackupFiles(); 
+        
+        if (!empty($archivos)) {
+            $archivo = $archivos[0]; 
+            
+            // Formato esperado: db-backup-YYYY-MM-DD_HH-MM-SS.sql
+            if (preg_match('/db-backup-(\d{4}-\d{2}-\d{2})_(\d{2})-(\d{2})-(\d{2})/', $archivo, $matches)) {
+                
+                $fecha = $matches[1]; // 2025-11-23
+                $hora  = $matches[2] . ':' . $matches[3] . ':' . $matches[4]; // 15:45:00 (Con dos puntos)
+                
+                $fechaCompleta = $fecha . ' ' . $hora;
+                
+                return date("d/m/Y h:i A", strtotime($fechaCompleta));
+            }
+        }
+        return "Sin respaldos previos";
+    }
+
+    // --- FUNCIONES PARA DASHBOARD (LOGS DE SESIÓN) ---
+    
+    /**
+     * Obtiene las últimas 10 sesiones registradas.
+     */
+    public function getUltimosAccesos() {
+        $sql = "SELECT 
+                    s.fechaInicio, 
+                    s.tipoUsuario, 
+                    s.ipAcceso, 
+                    s.estado,
+                    CASE 
+                        WHEN s.idPaciente IS NOT NULL THEN CONCAT(p.nombre, ' ', p.apellidoPaterno)
+                        WHEN s.idMedico IS NOT NULL THEN CONCAT(m.nombre, ' ', m.apellidoPaterno)
+                        WHEN s.idAdmin IS NOT NULL THEN CONCAT(a.nombre, ' ', a.apellidoPaterno)
+                        ELSE 'Usuario Desconocido'
+                    END as nombreUsuario
+                FROM sesion s
+                LEFT JOIN paciente p ON s.idPaciente = p.idPaciente
+                LEFT JOIN medico m ON s.idMedico = m.idMedico
+                LEFT JOIN administrador a ON s.idAdmin = a.idAdmin
+                ORDER BY s.fechaInicio DESC
+                LIMIT 10";
+        
         return $this->connection->query($sql)->fetch_all(MYSQLI_ASSOC);
     }
 }

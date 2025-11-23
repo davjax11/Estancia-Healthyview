@@ -89,6 +89,50 @@ class AuthModel {
     }
 
    
+    // --- FUNCIONES DE AUDITORÍA DE SESIONES ---
+
+    /**
+     * Registra una nueva sesión en la base de datos al hacer Login.
+     * Retorna el ID de la sesión creada para guardarlo en $_SESSION.
+     */
+    public function registrarSesion($idUsuario, $tipoUsuario) {
+        $ip = $_SERVER['REMOTE_ADDR'] ?? 'Desconocida';
+        
+        // Asignar el ID a la columna correcta según el rol
+        $idPaciente = ($tipoUsuario == 'Paciente') ? $idUsuario : null;
+        $idMedico = ($tipoUsuario == 'Medico') ? $idUsuario : null;
+        $idAdmin = ($tipoUsuario == 'Administrador') ? $idUsuario : null;
+
+        $sql = "INSERT INTO sesion (tipoUsuario, idPaciente, idMedico, idAdmin, ipAcceso, estado) 
+                VALUES (?, ?, ?, ?, ?, 'Activa')";
+
+        try {
+            $stmt = $this->connection->prepare($sql);
+            // s=string, i=int (pueden ser null), s=string
+            $stmt->bind_param("siiis", $tipoUsuario, $idPaciente, $idMedico, $idAdmin, $ip);
+            $stmt->execute();
+            $idSesion = $stmt->insert_id; // Obtenemos el ID autogenerado
+            $stmt->close();
+            return $idSesion;
+        } catch (Exception $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Actualiza la sesión para marcarla como 'Cerrada' al hacer Logout.
+     */
+    public function cerrarSesionBD($idSesion) {
+        $sql = "UPDATE sesion SET fechaFin = NOW(), estado = 'Cerrada' WHERE idSesion = ?";
+        try {
+            $stmt = $this->connection->prepare($sql);
+            $stmt->bind_param("i", $idSesion);
+            $stmt->execute();
+            $stmt->close();
+        } catch (Exception $e) {
+            
+        }
+    }
 }
 ?>
 

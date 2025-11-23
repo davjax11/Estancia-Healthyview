@@ -42,6 +42,9 @@ class AuthController {
                 $_SESSION['usuario_nombre'] = $usuario['nombre'] . ' ' . $usuario['apellidoPaterno'];
                 $_SESSION['usuario_tipo'] = $usuario['tipoUsuario'];
                 
+                $idSesionBD = $this->model->registrarSesion($usuario['id'], $usuario['tipoUsuario']);
+                $_SESSION['id_sesion_actual'] = $idSesionBD; 
+                
                 header("Location: index.php?action=dashboard");
                 exit();
             } else {
@@ -92,9 +95,13 @@ class AuthController {
     }
 
     public function logout() {
+        if (isset($_SESSION['id_sesion_actual'])) {
+            $this->model->cerrarSesionBD($_SESSION['id_sesion_actual']);
+        }
+
         session_unset();
         session_destroy();
-        header("Location: index.php?action=showLanding"); // Redirigir al Landing al salir
+        header("Location: index.php?action=showLanding"); 
         exit();
     }
 }

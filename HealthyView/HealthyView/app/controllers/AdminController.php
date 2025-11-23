@@ -23,15 +23,21 @@ class AdminController {
     }
 
     /**
-     * Muestra el dashboard principal del Administrador con estadísticas.
+     * Muestra el dashboard principal del Administrador
      */
     public function dashboard() {
-        // Obtener estadísticas
+        // 1. Obtener estadísticas
         $stats = $this->model->getEstadisticasGenerales();
+        
+        // 2. Obtener fecha del último respaldo
+        $ultimoRespaldo = $this->model->getFechaUltimoRespaldo();
+        
+        // 3. Obtener últimos accesos (NUEVO)
+        $listaSesiones = $this->model->getUltimosAccesos();
         
         $pageTitle = "Dashboard General";
         $activePage = 'dashboard';
-        $viewToLoad = 'app/views/admin/view_dashboard_content_admin.php'; // Nombre nuevo sugerido
+        $viewToLoad = 'app/views/admin/view_dashboard_content_admin.php';
         
         include_once 'app/views/admin/layout_admin.php';
     }
@@ -830,5 +836,7 @@ class AdminController {
         header("Location: index.php?action=manageBackups&error=archivo_no_encontrado");
         exit();
     }
+
+    
 }
 ?>
